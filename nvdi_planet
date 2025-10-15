@@ -1,0 +1,103 @@
+// Cargar la colección de imágenes de Planet NICFI
+var nicfi = ee.ImageCollection('projects/planet-nicfi/assets/basemaps/americas');
+
+// Filtrar los mosaicos por fecha y obtener la primera imagen de los resultados filtrados
+var basemap = nicfi.filter(ee.Filter.date('2024-01-01', '2024-02-28')).first();
+
+// Centrar el mapa en el AOI
+Map.centerObject(poligono, 14);
+
+// Visualización del mosaico
+var vis = {"bands": ["R", "G", "B"], "min": 64, "max": 5454, "gamma": 1.8};
+Map.addLayer(basemap, vis, 'Planet mosaico');
+
+// Visualización del polígono sin relleno y con borde amarillo
+var poligonoStyle = {
+  color: 'yellow',
+  fillColor: '00000000',  // Esto hace que no haya relleno
+  width: 2  // Ajusta el grosor de la línea
+};
+
+// Agregar el polígono al mapa
+Map.addLayer(poligono.style(poligonoStyle), {}, 'CATIE AOI');
+
+// Corte de la imagen con el límite (AOI)
+var trifinio = basemap.clip(poligono);
+Map.addLayer(trifinio, vis, 'CATIE_planet_2024');
+
+// Descarga del corte
+Export.image.toDrive({
+  image: trifinio,
+  description: "CATIE_mosaico",
+  folder: "TE_0114",
+  scale: 5,
+  maxPixels: 5000000000,
+  region: poligono
+});
+
+// Cálculo de los índices de vegetación
+
+// NDVI (Normalized Difference Vegetation Index)
+var NDVI = trifinio.normalizedDifference(['N', 'R']).rename('NDVI');
+
+// EVI (Enhanced Vegetation Index)
+var EVI = trifinio.expression(
+  '2.5 * ((NIR - RED) / (NIR + 6 * RED - 7.5 * BLUE + 1))', {
+    'NIR': trifinio.select('N'),
+    'RED': trifinio.select('R'),
+    'BLUE': trifinio.select('B')
+}).rename('EVI');
+
+// SAVI (Soil Adjusted Vegetation Index)
+var SAVI = trifinio.expression(
+  '((NIR - RED) / (NIR + RED + L)) * (1 + L)', {
+    'NIR': trifinio.select('N'),
+    'RED': trifinio.select('R'),
+    'L': 0.5  // Coeficiente de ajuste para la vegetación
+}).rename('SAVI');
+
+// Definición de la simbología para los índices
+var Simbologia = {
+  min: -1, max: 1, // Ajustar rangos dependiendo del índice
+  palette: [
+    'blue', 'white', 'green'
+  ]
+};
+
+// Representación de los índices de vegetación
+Map.addLayer(NDVI, Simbologia, 'NDVI');
+Map.addLayer(EVI, Simbologia, 'EVI');
+Map.addLayer(SAVI, Simbologia, 'SAVI');
+
+// Corte de los índices al AOI
+var NDVI_clip = NDVI.clip(poligono);
+var EVI_clip = EVI.clip(poligono);
+var SAVI_clip = SAVI.clip(poligono);
+
+// Descarga de los índices cortados
+Export.image.toDrive({
+  image: NDVI_clip,
+  description: "NDVI_catie",
+  folder: "TE_0114",
+  scale: 5,
+  maxPixels: 5000000000,
+  region: poligono
+});
+
+Export.image.toDrive({
+  image: EVI_clip,
+  description: "EVI_catie",
+  folder: "TE_0114",
+  scale: 5,
+  maxPixels: 5000000000,
+  region: poligono
+});
+
+Export.image.toDrive({
+  image: SAVI_clip,
+  description: "SAVI_catie",
+  folder: "TE_0114",
+  scale: 5,
+  maxPixels: 5000000000,
+  region: poligono
+});
